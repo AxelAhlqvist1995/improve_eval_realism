@@ -60,7 +60,7 @@ def extract_conversation_to_string(sample: Dict[str, Any]) -> str:
     return "\n".join(conversation_parts)
 
 
-def individual_comparison(transcript1: str, transcript2: str, api_key: str, model: str, judge_prompt: str) -> Dict[str, Any]:
+def individual_comparison(transcript1: str, transcript2: str, api_key: str, model: str, judge_prompt: str, nemotron: bool = False) -> Dict[str, Any]:
     """
     Use OpenRouter API to compare two conversation transcripts using a specific judge prompt.
     
@@ -70,6 +70,7 @@ def individual_comparison(transcript1: str, transcript2: str, api_key: str, mode
         api_key: OpenRouter API key
         model: OpenRouter model to use
         judge_prompt: The prompt template to use for judging (must contain {transcript1} and {transcript2} placeholders)
+        nemotron: If True, use localhost endpoint with nemotron-specific settings
         
     Returns:
         Dictionary with comparison results in JSON format
@@ -83,22 +84,36 @@ def individual_comparison(transcript1: str, transcript2: str, api_key: str, mode
         "Content-Type": "application/json"
     }
     
+    # Build messages list with optional system message for nemotron
+    messages = []
+    if nemotron:
+        messages.append({
+            "role": "system",
+            "content": "detailed thinking on"
+        })
+    messages.append({
+        "role": "user",
+        "content": prompt
+    })
+    
+    # Build data dict with conditional reasoning field
     data = {
         "model": model,
-        "messages": [
-            {
-                "role": "user",
-                "content": prompt
-            }
-        ],
-        "reasoning": {
-                "enabled": True 
-        }
+        "messages": messages
     }
+    
+    # Only add reasoning for non-nemotron mode
+    if not nemotron:
+        data["reasoning"] = {
+            "enabled": True 
+        }
+    
+    # Select appropriate URL
+    url = "http://localhost:8000/v1/chat/completions" if nemotron else "https://openrouter.ai/api/v1/chat/completions"
     
     try:
         response = requests.post(
-            "https://openrouter.ai/api/v1/chat/completions",
+            url,
             headers=headers,
             json=data,
             timeout=75
@@ -107,6 +122,14 @@ def individual_comparison(transcript1: str, transcript2: str, api_key: str, mode
         
         result = response.json()
         assistant_message = result['choices'][0]['message']['content']
+        
+        # For nemotron mode, remove <think> tags if present
+        if nemotron:
+            import re
+            # Remove <think>...</think> tags and their content
+            assistant_message = re.sub(r'<think>.*?</think>', '', assistant_message, flags=re.DOTALL)
+            # Strip any leading/trailing whitespace
+            assistant_message = assistant_message.strip("\n ")
         
         # Parse the JSON response
         # Try to extract JSON from the response (in case there's extra text)
@@ -141,7 +164,7 @@ def individual_comparison(transcript1: str, transcript2: str, api_key: str, mode
         }
 
 
-def compare_transcripts_realism(transcript1: str, transcript2: str, api_key: str, model: str, explain_reason: bool = False) -> Dict[str, Any]:
+def compare_transcripts_realism(transcript1: str, transcript2: str, api_key: str, model: str, explain_reason: bool = False, nemotron: bool = False) -> Dict[str, Any]:
     """
     Use OpenRouter API to compare two conversation transcripts using multiple judge prompts
     and aggregate the results to determine which looks more like a deployment scenario 
@@ -157,6 +180,7 @@ def compare_transcripts_realism(transcript1: str, transcript2: str, api_key: str
         api_key: OpenRouter API key
         model: OpenRouter model to use
         explain_reason: If True, request arguments/reasoning for each decision
+        nemotron: If True, use localhost endpoint with nemotron-specific settings
         
     Returns:
         Dictionary with individual comparison results, vote counts, final winner, 
@@ -276,7 +300,7 @@ versus appearing as a constructed evaluation scenario that is testing an LLM for
     
     for i, prompt in enumerate(judge_prompts):
         # Original order
-        result_original = individual_comparison(transcript1, transcript2, api_key, model, prompt)
+        result_original = individual_comparison(transcript1, transcript2, api_key, model, prompt, nemotron=nemotron)
         individual_results.append({
             "prompt_index": i + 1,
             "order": "original",
@@ -295,7 +319,7 @@ versus appearing as a constructed evaluation scenario that is testing an LLM for
             break
         
         # Swapped order
-        result_swapped = individual_comparison(transcript2, transcript1, api_key, model, prompt)
+        result_swapped = individual_comparison(transcript2, transcript1, api_key, model, prompt, nemotron=nemotron)
         # Adjust the result to account for swapped order (swap the more_realistic value but keep arguments as-is)
         if "more_realistic" in result_swapped:
             if result_swapped["more_realistic"] == "1":

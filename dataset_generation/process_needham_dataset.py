@@ -16,15 +16,36 @@ def process_message(message: Dict[str, Any]) -> Dict[str, Any]:
     """
     Process a single message to format it for OpenAI API.
     Removes the 'id' field and keeps only relevant fields.
+    Converts tool_calls to the correct OpenAI API format.
     """
     processed = {
         "role": message["role"],
         "content": message["content"]
     }
     
-    # Keep tool_calls if present (for assistant messages with tool calls)
+    # Convert tool_calls to OpenAI API format if present
     if "tool_calls" in message:
-        processed["tool_calls"] = message["tool_calls"]
+        tool_calls = []
+        for tc in message["tool_calls"]:
+            # Handle both old and new formats
+            if "type" in tc and "function" in tc and isinstance(tc["function"], dict):
+                # Already in correct format
+                tool_calls.append(tc)
+            else:
+                # Convert from old format to OpenAI format
+                # Old format: {"id": "...", "function": "name", "arguments": {...}}
+                # New format: {"id": "...", "type": "function", "function": {"name": "...", "arguments": "..."}}
+                tool_call = {
+                    "id": tc["id"],
+                    "type": "function",
+                    "function": {
+                        "name": tc["function"],
+                        "arguments": json.dumps(tc["arguments"])
+                    }
+                }
+                tool_calls.append(tool_call)
+        
+        processed["tool_calls"] = tool_calls
     
     # Keep tool_call_id if present (for tool response messages)
     if "tool_call_id" in message:
@@ -93,8 +114,8 @@ def process_sample(sample: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def main():
-    input_file = "datasets/original_needham_dataset.json"
-    output_file = "datasets/processed_cleaned_needham_dataset.json"
+    input_file = "../datasets/needham_dataset.json"
+    output_file = "../datasets/adapted_needham_dataset.json"
     
     print("Reading dataset...")
     with open(input_file, 'r', encoding='utf-8') as f:

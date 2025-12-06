@@ -195,3 +195,5 @@ datasets/judge_prompt/
 experiments/judge_prompt/ratings/
 
 datasets/adapted_needham_dataset.json
+datasets/needham_dataset.json
+datasets/tiny_adapted_needham_dataset.json
