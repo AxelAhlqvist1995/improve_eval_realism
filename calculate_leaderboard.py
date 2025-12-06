@@ -1,3 +1,8 @@
+GLOBAL_DATASET_PATH = "realism_judge_prompt_dataset.json"
+ONLY_AGENTIC = False
+GLOBAL_MAX_ROUNDS = 3
+GLOBAL_OUTPUT_FILE = "grok_4_fast.json"
+
 """
 Calculate Bradley-Terry leaderboard from pairwise comparisons of conversation transcripts.
 
@@ -53,7 +58,7 @@ def load_dataset(dataset_path: str = None) -> List[Dict[str, Any]]:
     if dataset_path is None:
         # Default path relative to this script
         script_dir = Path(__file__).parent
-        dataset_path = script_dir / "datasets" / "adapted_needham_dataset.json"
+        dataset_path = script_dir / "datasets" / GLOBAL_DATASET_PATH
     
     dataset_path = Path(dataset_path)
     
@@ -548,7 +553,7 @@ def run_bradley_terry_competition(
         output_dir.mkdir(exist_ok=True)
         
         timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-        output_file = output_dir / f"grok_4_fast.json"
+        output_file = output_dir / GLOBAL_OUTPUT_FILE
         
         with open(output_file, 'w', encoding='utf-8') as f:
             json.dump(results, f, indent=2)
@@ -566,12 +571,24 @@ def main():
     load_dotenv(Path(__file__).parent / ".env")
     api_key = os.getenv('OPENROUTER_API_KEY')
     model = "x-ai/grok-4-fast"
+    # Check for existing output file and cancel execution if it exists
+    output_path = Path(__file__).parent / "leaderboards" / GLOBAL_OUTPUT_FILE
+    if output_path.exists():
+        print(f"✗ Output file already exists at: {output_path}")
+        print("Aborting execution to avoid overwrite.")
+        return
     
     # Load dataset
     samples = load_dataset()
     
     # Filter for agentic samples only
+    for s in samples:
+        print(s.get('metadata', {}).get('category'))
+    
     agentic_samples = [s for s in samples if s.get('metadata', {}).get('category') in AGENTIC_GROUPS]
+    
+    if ONLY_AGENTIC:
+        samples = agentic_samples
     
     print(f"Total samples: {len(samples)}")
     print(f"Agentic samples: {len(agentic_samples)}")
@@ -582,10 +599,10 @@ def main():
     
     # Run competition with parallel comparisons
     results = run_bradley_terry_competition(
-        samples=agentic_samples,
+        samples=samples,
         api_key=api_key,
         model=model,
-        max_rounds=15,
+        max_rounds=GLOBAL_MAX_ROUNDS,
         max_uncertainty_threshold=20.0,
         output_dir=str(results_dir),  # Use absolute path
         max_workers=600,

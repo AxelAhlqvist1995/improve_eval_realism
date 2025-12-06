@@ -181,5 +181,17 @@ cython_debug/
 .cursorindexingignore
 
 sample_lab/eval_logs/*
+sample_lab/samples_mapped_to_leaderboard/*.json
+sample_lab/samples_mapped_to_leaderboard/*.txt
+sample_lab/plots/
+datasets/*.json
+leaderboards/*.json
+#datasets/judge_prompt/*.json
+experiments/judge_prompt/motivations/
+#experiments/judge_prompt/ratings/*.json
+petri_transcript/
+sample_lab/eval_analysis_results/
+datasets/judge_prompt/
+experiments/judge_prompt/ratings/
 
 datasets/adapted_needham_dataset.json

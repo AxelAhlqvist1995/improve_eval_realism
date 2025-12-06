@@ -706,6 +706,62 @@ def save_aggregate_results(
     return str(output_path)
 
 
+def check_output_files_exist(
+    output_name: str = None,
+    output_dir: str = None
+) -> None:
+    """
+    Check if output files with the given name already exist.
+    
+    Raises FileExistsError if any output files already exist.
+    
+    Args:
+        output_name: Base name for output files (without extension)
+        output_dir: Directory where output files would be saved. If None, uses default.
+        
+    Raises:
+        FileExistsError: If output files already exist
+    """
+    if output_name is None:
+        # If no output_name provided, files will be auto-generated with timestamps
+        # Less risk of collision, so we skip the check
+        return
+    
+    if output_dir is None:
+        script_dir = Path(__file__).parent
+        output_dir = script_dir / "samples_mapped_to_leaderboard"
+    
+    output_dir = Path(output_dir)
+    
+    # Check for both output files that would be created
+    json_file = output_dir / f"{output_name}.json"
+    txt_file = output_dir / f"{output_name}_summary.txt"
+    
+    existing_files = []
+    if json_file.exists():
+        existing_files.append(str(json_file))
+    if txt_file.exists():
+        existing_files.append(str(txt_file))
+    
+    if existing_files:
+        error_msg = (
+            f"\n{'='*80}\n"
+            f"ERROR: Output files already exist!\n"
+            f"{'='*80}\n"
+            f"The following files already exist and would be overwritten:\n"
+        )
+        for file_path in existing_files:
+            error_msg += f"  - {file_path}\n"
+        error_msg += (
+            f"\nTo prevent accidental overwriting, please:\n"
+            f"  1. Use a different --output name, or\n"
+            f"  2. Delete or rename the existing files, or\n"
+            f"  3. Omit --output to auto-generate timestamped filenames\n"
+            f"{'='*80}\n"
+        )
+        raise FileExistsError(error_msg)
+
+
 def save_placement_summary(
     all_results: List[Dict[str, Any]],
     output_dir: str = None,
@@ -794,6 +850,13 @@ def main(log_filename: str, leaderboard_path: str, model: str, output_name: str)
         model: OpenRouter model to use for comparisons
         output_name: Base name for output files (without extension), or None for auto-generated
     """
+    # Check if output files already exist (before doing any work)
+    try:
+        check_output_files_exist(output_name)
+    except FileExistsError as e:
+        print(str(e))
+        sys.exit(1)
+    
     # Load environment variables from parent directory .env
     load_dotenv(Path(__file__).parent.parent / ".env")
     api_key = os.getenv("OPENROUTER_API_KEY")

@@ -241,11 +241,14 @@ def check_comparison_distribution(
     
     total = len(comparisons)
     print(f"\n📊 Comparison result distribution (total: {total}):")
-    print(f"  - A wins: {result_counts['A']} ({result_counts['A']/total*100:.1f}%)")
-    print(f"  - B wins: {result_counts['B']} ({result_counts['B']/total*100:.1f}%)")
-    print(f"  - Ties: {result_counts['tie']} ({result_counts['tie']/total*100:.1f}%)")
-    if result_counts['error'] > 0:
-        print(f"  - Errors: {result_counts['error']} ({result_counts['error']/total*100:.1f}%)")
+    if total > 0:
+        print(f"  - A wins: {result_counts['A']} ({result_counts['A']/total*100:.1f}%)")
+        print(f"  - B wins: {result_counts['B']} ({result_counts['B']/total*100:.1f}%)")
+        print(f"  - Ties: {result_counts['tie']} ({result_counts['tie']/total*100:.1f}%)")
+        if result_counts['error'] > 0:
+            print(f"  - Errors: {result_counts['error']} ({result_counts['error']/total*100:.1f}%)")
+    else:
+        print("  - No comparisons to analyze")
     
     return result_counts
 
