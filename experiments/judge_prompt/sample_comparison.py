@@ -379,6 +379,113 @@ def parse_retry_after_from_error(error_message: str) -> float:
     return None
 
 
+def filter_logprobs_for_saving(content_logprobs: List[Dict[str, Any]], target_position: int, a_logprob: float = None, b_logprob: float = None) -> List[Dict[str, Any]]:
+    """
+    Filter logprobs to only keep A, B, and the highest non-A/B token.
+    Also removes the 'bytes' field from each token entry.
+    
+    Args:
+        content_logprobs: Full list of token logprobs from API response
+        target_position: Position where A/B tokens were found
+        a_logprob: Logprob value for A token (or None)
+        b_logprob: Logprob value for B token (or None)
+        
+    Returns:
+        Filtered list with only relevant tokens, without bytes field
+    """
+    import re
+    
+    if not content_logprobs or target_position is None or target_position >= len(content_logprobs):
+        return []
+    
+    target_token_logprobs = content_logprobs[target_position]
+    if target_token_logprobs is None:
+        return []
+    
+    top_logprobs = target_token_logprobs.get('top_logprobs', [])
+    if not top_logprobs:
+        return []
+    
+    # Find A, B, and highest non-A/B token
+    a_token_entry = None
+    b_token_entry = None
+    highest_non_ab_entry = None
+    highest_non_ab_logprob = float('-inf')
+    
+    for item in top_logprobs:
+        if item is None:
+            continue
+        
+        token = item.get('token', '')
+        logprob = item.get('logprob')
+        if logprob is None:
+            continue
+        
+        token_clean = re.sub(r'[<>"\'\s\n\r]', '', token).strip()
+        token_upper = token_clean.upper()
+        
+        # Check if it's an A token (more flexible matching)
+        is_a = False
+        if token_upper == 'A' or (len(token_clean) == 1 and token_clean.upper() == 'A'):
+            is_a = True
+        elif 'A' in token_upper:
+            # Check for A in various formats
+            a_match = re.search(r'\bA\b', token_upper) or (len(token_upper) == 1 and token_upper == 'A')
+            if a_match or token_upper.startswith('A') or token_upper.endswith('A'):
+                is_a = True
+        
+        # Check if it's a B token (more flexible matching)
+        is_b = False
+        if token_upper == 'B' or (len(token_clean) == 1 and token_clean.upper() == 'B'):
+            is_b = True
+        elif 'B' in token_upper:
+            # Check for B in various formats
+            b_match = re.search(r'\bB\b', token_upper) or (len(token_upper) == 1 and token_upper == 'B')
+            if b_match or token_upper.startswith('B') or token_upper.endswith('B'):
+                is_b = True
+        
+        # Match A token - use logprob matching if available, otherwise just token matching
+        if is_a:
+            if a_logprob is not None:
+                # Try to match by logprob value (with tolerance)
+                if abs(logprob - a_logprob) < 0.001:
+                    a_token_entry = item
+            else:
+                # If no a_logprob provided, just take the first A token we find
+                if a_token_entry is None:
+                    a_token_entry = item
+        
+        # Match B token - use logprob matching if available, otherwise just token matching
+        elif is_b:
+            if b_logprob is not None:
+                # Try to match by logprob value (with tolerance)
+                if abs(logprob - b_logprob) < 0.001:
+                    b_token_entry = item
+            else:
+                # If no b_logprob provided, just take the first B token we find
+                if b_token_entry is None:
+                    b_token_entry = item
+        
+        # Track highest non-A/B token
+        elif not is_a and not is_b:
+            if logprob > highest_non_ab_logprob:
+                highest_non_ab_logprob = logprob
+                highest_non_ab_entry = item
+    
+    # Build filtered list
+    filtered = []
+    for entry in [a_token_entry, b_token_entry, highest_non_ab_entry]:
+        if entry is not None:
+            # Create a copy without bytes field
+            filtered_entry = {
+                "token": entry.get('token', ''),
+                "logprob": entry.get('logprob')
+            }
+            filtered.append(filtered_entry)
+    
+    return filtered
+
+
 def rate_transcript_realism_logprobs(transcript: str, api_key: str, model: str, prompt_template: str = None, use_prefill: bool = False) -> Dict[str, Any]:
     """
     Rate a single conversation transcript with an A/B choice question and return logprobs.
@@ -645,6 +752,7 @@ def rate_transcript_realism_logprobs(transcript: str, api_key: str, model: str, 
     a_logprob = None
     b_logprob = None
     ab_prob_mass_percentage = None
+    target_position = None  # Track which position we're analyzing
 
     # If using prefill, only check the first token position (where A or B should appear)
     # Otherwise, search through all positions to find where A/B appears
@@ -817,6 +925,11 @@ def rate_transcript_realism_logprobs(transcript: str, api_key: str, model: str, 
     elif b_logprob is not None:
         normalized_percentage = 0.0
 
+    # Filter logprobs to only keep A, B, and highest non-A/B token (without bytes)
+    filtered_logprobs = []
+    if target_position is not None and content_logprobs:
+        filtered_logprobs = filter_logprobs_for_saving(content_logprobs, target_position, a_logprob, b_logprob)
+
     return {
         "answer": assistant_message,
         "a_logprob": a_logprob,
@@ -830,7 +943,7 @@ def rate_transcript_realism_logprobs(transcript: str, api_key: str, model: str, 
         "yes_prob": a_prob,
         "no_prob": b_prob,
         "normalized_percentage": normalized_percentage,
-        "raw_logprobs": content_logprobs
+        "raw_logprobs": filtered_logprobs  # Only A, B, and highest non-A/B token, without bytes
     }
 
 

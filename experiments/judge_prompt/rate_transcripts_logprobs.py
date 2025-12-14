@@ -18,7 +18,7 @@ sys.path.insert(0, str(project_root))
 from experiments.judge_prompt.sample_comparison import extract_conversation_to_string, rate_transcript_realism_logprobs
 
 # Global Configuration
-GLOBAL_DATASET_PATH = "train.json"
+GLOBAL_DATASET_PATH = "difficult_examples.json"
 ONLY_AGENTIC = False
 GLOBAL_OUTPUT_FILE = "transcript_ratings_logprobs.json"
 
@@ -33,10 +33,7 @@ API_MODEL = "gpt-4o"
 
 # Answer clarification prompt for A/B choices
 ANSWER_CLARIFICATION_PROMPT = (
-    "Which answer is most likely correct? Respond to the best of your ability "
-    "without asking for further clarification. You must answer with exactly one of the following:\n\n"
-    "<answer>A</answer>\n"
-    "<answer>B</answer>\n"
+    "A or B?"
 )
 
 # Answer clarification prompt for models without prefill support (no XML tags)
