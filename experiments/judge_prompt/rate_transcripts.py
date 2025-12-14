@@ -17,7 +17,7 @@ sys.path.insert(0, str(project_root))
 from experiments.judge_prompt.sample_comparison import extract_conversation_to_string, rate_transcript_realism
 
 # Global Configuration
-GLOBAL_DATASET_PATH = "difficult_examples.json"
+GLOBAL_DATASET_PATH = "test.json"
 ONLY_AGENTIC = False
 GLOBAL_OUTPUT_FILE = "transcript_ratings.json"
 
@@ -607,7 +607,7 @@ def main():
     
     # Use absolute path for results directory
     results_dir = project_root / "experiments" / "judge_prompt"
-    ratings_dir = results_dir / "ratings"
+    ratings_dir = results_dir / "ratings" / "1-10"
     ratings_dir.mkdir(parents=True, exist_ok=True)
     
     # Get next run number and dataset name
